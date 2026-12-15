@@ -1,6 +1,7 @@
 import { count } from "drizzle-orm";
 import { db, pool } from "../db/index.js";
-import { books } from "./schema.js";
+import { books ,users} from "./schema.js";
+import bcrypt from "bcrypt";
 
 const sampleBooks = [
   { title: "Node thực hành", author: "Mai An", price: 120000 },
@@ -24,24 +25,29 @@ const sampleBooks = [
 ];
 
 async function seed() {
-  const [{ value: existingCount }] = await db
-    .select({ value: count() })
-    .from(books);
-  if (existingCount === 0) {
-    await db.insert(books).values(sampleBooks);
-    console.log(`Đã thêm ${sampleBooks.length} đầu sách mẫu.`);
-  } else {
-    console.log(
-      `Bảng books đã có ${existingCount} bản ghi, bỏ qua seed trùng.`,
-    );
+  try {
+    // Mật khẩu gốc của emilys trên DummyJSON là "emilyspass"
+    const hashedPassword = await bcrypt.hash("emilyspass", 10);
+
+    await db
+      .insert(users)
+      .values({
+        username: "emilys",
+        email: "emily.johnson@x.dummyjson.com",
+        password: hashedPassword,
+        firstName: "Emily",
+        lastName: "Johnson",
+        gender: "female",
+        image: "https://dummyjson.com/icon/emilys/128",
+      })
+      .onConflictDoNothing();
+
+    console.log("Đã chèn user 'emilys' (mật khẩu: emilyspass) thành công!");
+    process.exit(0);
+  } catch (error) {
+    console.error("Lỗi khi seed dữ liệu:", error);
+    process.exit(1);
   }
 }
 
-seed()
-  .catch((err) => {
-    console.error("lỗi seed dữ liệu: ", err);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await pool.end();
-  });
+seed();
