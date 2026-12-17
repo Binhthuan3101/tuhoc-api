@@ -1,8 +1,10 @@
 import { jwtVerify } from "jose";
 import "dotenv/config";
 
+if (!process.env.JWT_SECRET) {
+  throw new Error("Thiếu biến môi trường JWT_SECRET trong file .env");
+}
 const secretKey = new TextEncoder().encode(process.env.JWT_SECRET);
-console.log(secretKey);
 
 export async function verifyToken(req, res, next) {
   const authHeader = req.headers.authorization;
@@ -15,9 +17,12 @@ export async function verifyToken(req, res, next) {
   const token = authHeader.split(" ")[1];
   try {
     const { payload } = await jwtVerify(token, secretKey);
+    console.log("Payload", payload);
+
     req.user = payload;
     return next();
   } catch (error) {
+    console.error("Lỗi verifyToken:", error.code, error.message);
     return res
       .status(401)
       .json({ error: "Token không hợp lệ hoặc đã hết hạn" });
