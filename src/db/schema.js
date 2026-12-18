@@ -1,4 +1,11 @@
-import { serial, integer, text, timestamp, pgTable } from "drizzle-orm/pg-core";
+import {
+  serial,
+  integer,
+  text,
+  timestamp,
+  pgTable,
+  boolean,
+} from "drizzle-orm/pg-core";
 
 export const books = pgTable("books", {
   id: serial("id").primaryKey(),
@@ -19,4 +26,11 @@ export const users = pgTable("users", {
   image: text("image").notNull().default("https://dummyjson.com"),
   refreshToken: text("refresh_token"),
   createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const jobs = pgTable("jobs", {
+  id: serial("id").primaryKey(),
+  jobName: text("job_name").notNull(),
+  description: text("description").notNull(),
+  status: boolean("status").default(false).notNull(),
 });

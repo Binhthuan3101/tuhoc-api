@@ -14,6 +14,12 @@ const refreshSecretKey = new TextEncoder().encode(
   process.env.JWT_REFRESH_SECRET,
 );
 
+const cookieOption = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 async function generateTokens(payload, expiresInMins = 30) {
   const mins = Number(expiresInMins);
   const validMins =
@@ -69,6 +75,7 @@ export const register = async (req, res, next) => {
         firstName: String(firstName).trim(),
         lastName: String(lastName).trim(),
         gender,
+        image,
         password: hashPassword,
       })
       .returning({
@@ -131,6 +138,8 @@ export const login = async (req, res, next) => {
       .set({ refreshToken: tokens.refreshToken })
       .where(eq(users.id, user.id));
 
+    res.cookie("refreshToken", tokens.refreshToken, cookieOption);
+
     // Sửa: trả về đúng LoginResponseType khớp với Frontend
     return res.status(200).json({
       ...userPayload,
@@ -144,7 +153,11 @@ export const login = async (req, res, next) => {
 
 export const refreshToken = async (req, res, next) => {
   try {
-    const { error, value } = refreshSchema.validate(req.body);
+    const rawBody = {
+      ...req.body,
+      refreshToken: req.cookies?.refreshToken || req.body.refreshToken,
+    };
+    const { error, value } = refreshSchema.validate(rawBody);
     if (error) {
       return res.status(400).json({ message: error.details[0].message });
     }
@@ -189,6 +202,8 @@ export const refreshToken = async (req, res, next) => {
       .set({ refreshToken: newTokens.refreshToken })
       .where(eq(users.id, user.id));
 
+    res.cookie("refreshToken", newTokens.refreshToken, cookieOption);
+
     // Sửa: bổ sung return res.status(200).json(...) bị thiếu
     return res.status(200).json({
       accessToken: newTokens.accessToken,
@@ -226,14 +241,20 @@ export const profile = async (req, res, next) => {
 
 export const logout = async (req, res, next) => {
   try {
-    const { value } = logoutSchema.validate(req.body);
+    const { value } = logoutSchema.validate(req.body ?? {});
+    const tokenToRevoke = req?.cookies?.refreshToken || value?.refreshToken;
 
-    if (value?.refreshToken) {
+    if (tokenToRevoke) {
       await db
         .update(users)
         .set({ refreshToken: null })
-        .where(eq(users.refreshToken, refreshToken));
+        .where(eq(users.refreshToken, tokenToRevoke));
     }
+    res.clearCookie("refreshToken", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+    });
 
     return res.status(200).json({ message: "Đăng xuất thành công." });
   } catch (error) {

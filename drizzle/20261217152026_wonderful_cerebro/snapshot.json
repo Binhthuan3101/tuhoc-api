@@ -1,0 +1,41 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "17fa2d6d-7316-48f6-8a6e-89c17932959f",
+  "prevIds": [
+    "efee2241-866d-44ac-acc0-04e0b0f1ddb9"
+  ],
+  "footprints": [
+    {
+      "statementType": "rename_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "todos"
+      ],
+      "writes": [
+        "s|tbl|public.todos",
+        "n|tbl|public.todos",
+        "n|rel|public.todos",
+        "n|type|public.todos",
+        "s|tbl|public.jobs",
+        "n|tbl|public.jobs",
+        "n|rel|public.jobs",
+        "n|type|public.jobs"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "tables\u0000[\"public\",\"todos\"]",
+      "set": {
+        "name": "jobs"
+      }
+    }
+  ]
+}
