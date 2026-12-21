@@ -13,15 +13,12 @@ export const cookieOption = {
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 ngày
 };
 
-export async function generateTokens(payload, expiresInMins = 30) {
+export async function generateTokens(payload, expiresInMins) {
   const mins = Number(expiresInMins);
-  const validMins =
-    Number.isInteger(mins) && mins >= 1 && mins <= 1440 ? mins : 30;
-
   const accessToken = await new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(`${validMins}m`)
+    .setExpirationTime(`${mins}m`)
     .sign(accessSecretKey);
 
   const refreshToken = await new SignJWT(payload)

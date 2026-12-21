@@ -12,11 +12,12 @@ const route = Router();
 
 route.post("/", verifyToken, addBook);
 
-route.get("/", getBook);
+route.get("/", verifyToken, getBook);
 
 route.get("/:id", getBookById);
 
 route.patch("/:id", verifyToken, updateBook);
-  
+route.put("/:id", verifyToken, updateBook);
+
 route.delete("/:id", verifyToken, deletedBook);
 export default route;
