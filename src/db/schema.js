@@ -5,6 +5,7 @@ import {
   timestamp,
   pgTable,
   boolean,
+  unique,
 } from "drizzle-orm/pg-core";
 
 export const books = pgTable("books", {
@@ -19,7 +20,7 @@ export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
-  email: text("email").notNull().default(""),
+  email: text("email").notNull().unique(),
   firstName: text("first_name").notNull().default(""),
   lastName: text("last_name").notNull().default(""),
   gender: text("gender").notNull().default("Other"), // 'Male' | 'Female' | 'Other'

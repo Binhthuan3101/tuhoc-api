@@ -45,5 +45,4 @@ export const refreshSchema = Joi.object({
 
 export const logoutSchema = Joi.object({
   refreshToken: Joi.string().trim().allow("", null).optional(),
-  refresh_token: Joi.string().trim().allow("", null).optional(),
 }).options({ stripUnknown: true });

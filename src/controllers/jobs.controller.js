@@ -4,14 +4,19 @@ import { jobs } from "../db/schema.js";
 import {
   createJobSchema,
   jobIdSchema,
+  paramsJobSchema,
   updateJobSchema,
 } from "../schemas/jobs.schema.js";
 export const getJobs = async (req, res) => {
   try {
-    const q = String(req.query.q || "").trim();
-    const status = String(req.query.status || "all");
-    const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.max(1, Number(req.query.limit) || 10);
+    const queryParams = paramsJobSchema.safeParse(req.query);
+    if (!queryParams.success) {
+      return res.status(400).json({
+        message: "Tham số tìm kiếm không hợp lệ",
+        error: queryParams.error.flatten().fieldErrors,
+      });
+    }
+    const { q, page, status, limit } = queryParams.data;
     const offset = (page - 1) * limit;
     const conditions = [];
     if (q) {

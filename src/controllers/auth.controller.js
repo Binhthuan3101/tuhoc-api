@@ -1,44 +1,19 @@
 import bcrypt from "bcrypt";
-import { jwtVerify, SignJWT } from "jose";
+import { jwtVerify } from "jose";
 import { eq, or } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
+import { generateTokens, cookieOption } from "../utils/auth.util.js";
 import {
   loginSchema,
   logoutSchema,
   refreshSchema,
   registerSchema,
 } from "../schemas/auth.schema.js";
-const accessSecretKey = new TextEncoder().encode(process.env.JWT_SECRET);
+
 const refreshSecretKey = new TextEncoder().encode(
   process.env.JWT_REFRESH_SECRET,
 );
-
-const cookieOption = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite: "lax",
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-};
-async function generateTokens(payload, expiresInMins = 30) {
-  const mins = Number(expiresInMins);
-  const validMins =
-    Number.isInteger(mins) && mins >= 1 && mins <= 1440 ? mins : 30;
-
-  const accessToken = await new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime(`${validMins}m`) // Sửa: thêm chữ "m" (phút)
-    .sign(accessSecretKey);
-
-  const refreshToken = await new SignJWT(payload)
-    .setProtectedHeader({ alg: "HS256" })
-    .setIssuedAt()
-    .setExpirationTime("7d")
-    .sign(refreshSecretKey);
-
-  return { accessToken, refreshToken };
-}
 
 export const register = async (req, res, next) => {
   try {
@@ -132,7 +107,6 @@ export const login = async (req, res, next) => {
 
     const tokens = await generateTokens(userPayload, expiresInMins);
 
-    // Sửa: thêm .where(eq(users.id, user.id)) để không ghi đè user khác
     await db
       .update(users)
       .set({ refreshToken: tokens.refreshToken })
@@ -140,7 +114,6 @@ export const login = async (req, res, next) => {
 
     res.cookie("refreshToken", tokens.refreshToken, cookieOption);
 
-    // Sửa: trả về đúng LoginResponseType khớp với Frontend
     return res.status(200).json({
       ...userPayload,
       accessToken: tokens.accessToken,
@@ -154,8 +127,8 @@ export const login = async (req, res, next) => {
 export const refreshToken = async (req, res, next) => {
   try {
     const rawBody = {
-      ...req.body,
-      refreshToken: req.cookies?.refreshToken || req.body.refreshToken,
+      ...(req.body ?? {}),
+      refreshToken: req.cookies?.refreshToken || req.body?.refreshToken,
     };
     const { error, value } = refreshSchema.validate(rawBody);
     if (error) {
@@ -194,7 +167,6 @@ export const refreshToken = async (req, res, next) => {
       image: user.image,
     };
 
-    // Sửa: dùng user.username thay vì biến username chưa khai báo
     const newTokens = await generateTokens(userPayload, expiresInMins);
 
     await db
@@ -204,7 +176,6 @@ export const refreshToken = async (req, res, next) => {
 
     res.cookie("refreshToken", newTokens.refreshToken, cookieOption);
 
-    // Sửa: bổ sung return res.status(200).json(...) bị thiếu
     return res.status(200).json({
       accessToken: newTokens.accessToken,
       refreshToken: newTokens.refreshToken,
@@ -250,11 +221,7 @@ export const logout = async (req, res, next) => {
         .set({ refreshToken: null })
         .where(eq(users.refreshToken, tokenToRevoke));
     }
-    res.clearCookie("refreshToken", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-    });
+    res.clearCookie("refreshToken", cookieOption);
 
     return res.status(200).json({ message: "Đăng xuất thành công." });
   } catch (error) {
