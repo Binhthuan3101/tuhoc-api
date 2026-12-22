@@ -1,63 +1,54 @@
 import { Router } from "express";
-import path from "path";
-import fs from "fs/promises";
+import "dotenv/config";
+import { v2 as cloudinary } from "cloudinary";
 import { verifyToken } from "../middleware/auth.middleware.js";
-import { uploadImage, uploadDir } from "../middleware/upload.middleware.js";
+import { uploadImage } from "../middleware/upload.middleware.js";
 
-function buildFileUrl(req, filename) {
-  return `${req.protocol}://${req.host}/uploads/${filename}`;
-}
-const route = Router();
-route.post("/", verifyToken, uploadImage.single("image"), (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "Vui lòng chọn file ảnh." });
-  }
-
-  return res.status(201).json({
-    filename: req.file.filename,
-    size: req.file.size,
-    mimetype: req.file.mimetype,
-    url: buildFileUrl(req, req.file.filename),
-  });
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+function uploadBufferToCloudinary(buffer) {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder: "library-api",
+        resource_type: "image",
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        return resolve(result);
+      },
+    );
+    stream.end(buffer);
+  });
+}
+// function buildFileUrl(req, filename) {
+//   return `${req.protocol}://${req.host}/uploads/${filename}`;
+// }
+const route = Router();
 route.post(
-  "/multiple",
+  "/",
   verifyToken,
-  uploadImage.array("image", 5),
-  (req, res) => {
-    if (!req.files || req.files.length === 0) {
-      return res
-        .status(400)
-        .json({ error: "Vui lòng chọn ít nhất 1 file ảnh." });
-    }
+  uploadImage.single("image"),
+  async (req, res, next) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "Vui lòng chọn file ảnh." });
+      }
 
-    const files = req.files.map((file) => ({
-      filename: file.filename,
-      size: file.size,
-      mimetype: file.mimetype,
-      url: buildFileUrl(req, file.filename),
-    }));
-    return res.status(201).json({ files });
+      const uploaded = await uploadBufferToCloudinary(req.file.buffer);
+
+      return res.status(201).json({
+        publicId: uploaded.public_id,
+        url: uploaded.secure_url,
+      });
+    } catch (error) {
+      return next(error);
+    }
   },
 );
-
-route.delete("/:filename", verifyToken, async (req, res, next) => {
-  try {
-    const safeName = path.basename(req.params.filename);
-    if (!safeName || safeName !== req.params.filename) {
-      return res.status(400).json({ error: "Tên file không hợp lệ." });
-    }
-    const filePath = path.join(uploadDir, safeName);
-    await fs.unlink(filePath);
-
-    return res.status(200).json({ message: "Đã xóa ảnh thành công." });
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return res.status(404).json({ error: "Không tìm thấy ảnh." });
-    }
-    return next(error);
-  }
-});
 
 export default route;

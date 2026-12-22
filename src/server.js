@@ -5,7 +5,6 @@ import booksRoute from "./routes/book.route.js";
 import authRoute from "./routes/auth.route.js";
 import jobRoute from "./routes/jobs.route.js";
 import uploadRoute from "./routes/upload.route.js";
-import { uploadDir } from "./middleware/upload.middleware.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 const app = express();
@@ -17,7 +16,7 @@ app.use(
 );
 app.use(express.json());
 app.use(cookieParser());
-app.use("/uploads", express.static(uploadDir));
+
 app.use("/auth", authRoute);
 app.use("/books", booksRoute);
 app.use("/jobs", jobRoute);
