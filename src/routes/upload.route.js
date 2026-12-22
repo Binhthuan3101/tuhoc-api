@@ -31,7 +31,7 @@ function uploadBufferToCloudinary(buffer, folder) {
 const route = Router();
 route.post(
   "/",
-  verifyToken,
+
   uploadImage.single("image"),
   async (req, res, next) => {
     try {
