@@ -9,6 +9,7 @@ import {
   logoutSchema,
   refreshSchema,
   registerSchema,
+  updateProfileSchema,
 } from "../schemas/auth.schema.js";
 
 const refreshSecretKey = new TextEncoder().encode(
@@ -205,6 +206,48 @@ export const profile = async (req, res, next) => {
     }
 
     return res.status(200).json(user);
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const updateProfile = async (req, res, next) => {
+  try {
+    const { error, value } = updateProfileSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({ message: error.details[0].message });
+    }
+    const { firstName, lastName, gender, image } = value;
+
+    const updateData = {};
+    if (firstName !== undefined) updateData.firstName = firstName;
+    if (lastName !== undefined) updateData.lastName = lastName;
+    if (gender !== undefined) updateData.gender = gender;
+    if (image !== undefined) {
+      const trimmedImage = image.trim();
+      updateData.image =
+        trimmedImage.length > 0
+          ? trimmedImage
+          : `https://dummyjson.com${req.user.username}/128`;
+    }
+    const [updateProfile] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, req.user.id))
+      .returning({
+        id: users.id,
+        username: users.username,
+        email: users.email,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        gender: users.gender,
+        image: users.image,
+      });
+
+    if (!updateProfile) {
+      return res.status(404).json({ message: "Không tìm thấy người dùng." });
+    }
+    return res.status(200).json(updateProfile);
   } catch (error) {
     return next(error);
   }

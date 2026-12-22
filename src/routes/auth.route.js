@@ -7,6 +7,7 @@ import {
   profile,
   refreshToken,
   register,
+  updateProfile,
 } from "../controllers/auth.controller.js";
 
 const route = Router();
@@ -22,6 +23,10 @@ route.post("/refresh", refreshToken);
 
 // 4. LẤY THÔNG TIN USER HIỆN TẠI
 route.get("/me", verifyToken, profile);
+
+route.put("/profile", verifyToken, updateProfile);
+
+route.patch("/profile", verifyToken, updateProfile);
 
 // 5. ĐĂNG XUẤT
 route.post("/logout", logout);

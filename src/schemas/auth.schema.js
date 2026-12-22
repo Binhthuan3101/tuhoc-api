@@ -46,3 +46,24 @@ export const refreshSchema = Joi.object({
 export const logoutSchema = Joi.object({
   refreshToken: Joi.string().trim().allow("", null).optional(),
 }).options({ stripUnknown: true });
+
+
+export const updateProfileSchema = Joi.object({
+  firstName: Joi.string().trim().min(1).max(50).optional().messages({
+    "string.empty": "Họ (firstName) không được để trống.",
+    "string.max": "Họ tối đa 50 ký tự.",
+  }),
+  lastName: Joi.string().trim().min(1).max(50).optional().messages({
+    "string.empty": "Tên (lastName) không được để trống.",
+    "string.max": "Tên tối đa 50 ký tự.",
+  }),
+  gender: Joi.string()
+    .valid("Male", "Female", "Other", "male", "female", "other")
+    .optional()
+    .messages({
+      "any.only": "Giới tính không hợp lệ.",
+    }),
+  image: Joi.string().trim().uri().allow("").optional().messages({
+    "string.uri": "Đường dẫn ảnh đại diện không đúng định dạng URL.",
+  }),
+}).options({ stripUnknown: true });
