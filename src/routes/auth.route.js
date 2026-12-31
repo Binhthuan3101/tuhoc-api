@@ -8,27 +8,50 @@ import {
   refreshToken,
   register,
   updateProfile,
+  resetPassword,
+  forgotPassword,
 } from "../controllers/auth.controller.js";
+import { authLimit } from "../middleware/rateLimit.js";
+import { validate } from "../middleware/validate.js";
+import {
+  forgotPasswordSchema,
+  resetPasswordSchema,
+} from "../schemas/auth.schema.js";
 
-const route = Router();
+const authRoute = Router();
 
 // 1. ĐĂNG KÝ
-route.post("/register", register);
+authRoute.post("/auth/register", authLimit, register);
 
 // 2. ĐĂNG NHẬP
-route.post("/login", login);
+authRoute.post("/auth/login", authLimit, login);
 
 // 3. LÀM MỚI TOKEN
-route.post("/refresh", refreshToken);
+authRoute.post("/auth/refresh", refreshToken);
 
 // 4. LẤY THÔNG TIN USER HIỆN TẠI
-route.get("/me", verifyToken, profile);
+authRoute.get("/auth/me", verifyToken, profile);
 
-route.put("/profile", verifyToken, updateProfile);
+authRoute.put("/auth/profile", verifyToken, updateProfile);
 
-route.patch("/profile", verifyToken, updateProfile);
+authRoute.patch("/auth/profile", verifyToken, updateProfile);
 
-// 5. ĐĂNG XUẤT
-route.post("/logout", logout);
+// 5. QUÊN LẤY LẠI MẬT KHẨU
 
-export default route;
+authRoute.post(
+  "/auth/forgot-password",
+  authLimit,
+  validate(forgotPasswordSchema, "body"),
+  forgotPassword,
+);
+authRoute.post(
+  "/auth/reset-password",
+  authLimit,
+  validate(resetPasswordSchema, "body"),
+  resetPassword,
+);
+
+// 6. ĐĂNG XUẤT
+authRoute.post("/auth/logout", logout);
+
+export default authRoute;

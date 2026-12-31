@@ -1,9 +1,15 @@
 import bcrypt from "bcrypt";
 import { jwtVerify } from "jose";
-import { eq, or } from "drizzle-orm";
+import { and, eq, gt, isNull, or } from "drizzle-orm";
 import { db } from "../db/index.js";
-import { users } from "../db/schema.js";
-import { generateTokens, cookieOption } from "../utils/auth.util.js";
+import { passwordResets, refreshTokens, users } from "../db/schema.js";
+import {
+  generateTokens,
+  cookieOption,
+  generateRefreshToken,
+  hashToken,
+  generateResetToken,
+} from "../utils/auth.util.js";
 import {
   loginSchema,
   logoutSchema,
@@ -11,10 +17,19 @@ import {
   registerSchema,
   updateProfileSchema,
 } from "../schemas/auth.schema.js";
+import { sendResetPassword, sendWelcomeEmail } from "../email/mailer.js";
 
-const refreshSecretKey = new TextEncoder().encode(
-  process.env.JWT_REFRESH_SECRET,
-);
+const safeUserFields = {
+  id: users.id,
+  username: users.username,
+  email: users.email,
+  firstName: users.firstName,
+  lastName: users.lastName,
+  gender: users.gender,
+  image: users.image,
+};
+const GENERIC_MESSAGE =
+  "Nếu email tồn tại trong hệ thống, đặt lại mật khẩu đã được gửi.";
 
 export const register = async (req, res, next) => {
   try {
@@ -54,15 +69,11 @@ export const register = async (req, res, next) => {
         image,
         password: hashPassword,
       })
-      .returning({
-        id: users.id,
-        username: users.username,
-        email: users.email,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        gender: users.gender,
-        image: users.image,
-      });
+      .returning(safeUserFields);
+
+    sendWelcomeEmail(created.username, created.email).catch((err) => {
+      console.error("Gửi email chào mừng thất bại:", err);
+    });
 
     return res.status(201).json(created);
   } catch (error) {
@@ -107,18 +118,19 @@ export const login = async (req, res, next) => {
     };
 
     const tokens = await generateTokens(userPayload, expiresInMins);
+    const newRefresh = generateRefreshToken();
+    await db.insert(refreshTokens).values({
+      userId: user.id,
+      tokenHash: newRefresh.tokenHash,
+      expiresAt: newRefresh.expiresAt,
+    });
 
-    await db
-      .update(users)
-      .set({ refreshToken: tokens.refreshToken })
-      .where(eq(users.id, user.id));
-
-    res.cookie("refreshToken", tokens.refreshToken, cookieOption);
+    res.cookie("refreshToken", newRefresh.rawToken, cookieOption);
 
     return res.status(200).json({
       ...userPayload,
       accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
+      refreshToken: newRefresh.rawToken,
     });
   } catch (error) {
     return next(error);
@@ -136,51 +148,127 @@ export const refreshToken = async (req, res, next) => {
       return res.status(400).json({ message: error.details[0].message });
     }
     const { refreshToken: tokenInput, expiresInMins } = value;
+    const tokenHash = hashToken(tokenInput);
 
-    let payload;
-    try {
-      const verified = await jwtVerify(tokenInput, refreshSecretKey);
-      payload = verified.payload;
-    } catch {
+    const [storedToken] = await db
+      .select()
+      .from(refreshTokens)
+      .where(
+        and(
+          eq(refreshTokens.tokenHash, tokenHash),
+          gt(refreshTokens.expiresAt, new Date()),
+        ),
+      );
+
+    if (!storedToken || storedToken.tokenHash !== tokenHash) {
       return res
         .status(401)
-        .json({ message: "Refresh Token không hợp lệ hoặc đã hết hạn." });
+        .json({ message: "Refresh Token đã bị thu hồi hoặc không hợp lệ." });
     }
-
     const [user] = await db
-      .select()
+      .select(safeUserFields)
       .from(users)
-      .where(eq(users.id, payload.id));
+      .where(eq(users.id, storedToken.userId));
 
-    if (!user || user.refreshToken !== tokenInput) {
+    if (!user) {
       return res
         .status(401)
         .json({ message: "Refresh Token đã bị thu hồi hoặc không hợp lệ." });
     }
 
-    const userPayload = {
-      id: user.id,
-      username: user.username,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      gender: user.gender,
-      image: user.image,
-    };
+    const newTokens = await generateTokens(user, expiresInMins);
+    const rotatedRefresh = generateRefreshToken();
 
-    const newTokens = await generateTokens(userPayload, expiresInMins);
+    await db.transaction(async (tx) => {
+      await tx
+        .delete(refreshTokens)
+        .where(eq(refreshTokens.tokenHash, tokenHash));
+      await tx.insert(refreshTokens).values({
+        userId: user.id,
+        tokenHash: rotatedRefresh.tokenHash,
+        expiresAt: rotatedRefresh.expiresAt,
+      });
+    });
 
-    await db
-      .update(users)
-      .set({ refreshToken: newTokens.refreshToken })
-      .where(eq(users.id, user.id));
-
-    res.cookie("refreshToken", newTokens.refreshToken, cookieOption);
+    res.cookie("refreshToken", rotatedRefresh.rawToken, cookieOption);
 
     return res.status(200).json({
       accessToken: newTokens.accessToken,
-      refreshToken: newTokens.refreshToken,
+      refreshToken: rotatedRefresh.rawToken,
     });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const { email } = req.validated.body;
+    const [user] = await db
+      .select({ id: users.id, email: users.email, username: users.username })
+      .from(users)
+      .where(eq(users.email, email));
+    if (!user) {
+      return res.status(200).json({ message: GENERIC_MESSAGE });
+    }
+
+    const rawToken = generateResetToken();
+    await db.transaction(async (tx) => {
+      await tx.delete(passwordResets).where(eq(passwordResets.userId, user.id));
+      await tx.insert(passwordResets).values({
+        userId: user.id,
+        tokenHash: rawToken.tokenHash,
+        expiresAt: rawToken.expiresAt,
+      });
+    });
+
+    sendResetPassword(rawToken.rawToken, user.email).catch((err) => {
+      console.error("Gửi email đặt lại mật khẩu thất bại:", err);
+    });
+    return res.status(200).json({ message: GENERIC_MESSAGE });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { token, password } = req.validated.body;
+    const tokenHash = hashToken(token);
+    const now = new Date();
+    const hashPassword = await bcrypt.hash(password, 10);
+
+    const updatedUserId = await db.transaction(async (tx) => {
+      const [resetRecord] = await tx
+        .update(passwordResets)
+        .set({ usedAt: now })
+        .where(
+          and(
+            eq(passwordResets.tokenHash, tokenHash),
+            isNull(passwordResets.usedAt),
+            gt(passwordResets.expiresAt, now),
+          ),
+        )
+        .returning({ userId: passwordResets.userId });
+      if (!resetRecord) return null;
+      await tx
+        .update(users)
+        .set({ password: hashPassword })
+        .where(eq(users.id, resetRecord.userId));
+      await tx
+        .delete(refreshTokens)
+        .where(eq(refreshTokens.userId, resetRecord.userId));
+      return resetRecord.userId;
+    });
+
+    if (!updatedUserId) {
+      return res.status(400).json({
+        message: "Token đặt lại mật khẩu không hợp lệ hoặc đã hết hạn",
+      });
+    }
+    res.clearCookie("refreshToken", cookieOption);
+
+    return res.status(200).json({ message: " Đặt lại mật khẩu thành công" });
   } catch (error) {
     return next(error);
   }
@@ -257,12 +345,11 @@ export const logout = async (req, res, next) => {
   try {
     const { value } = logoutSchema.validate(req.body ?? {});
     const tokenToRevoke = req?.cookies?.refreshToken || value?.refreshToken;
-
+    const tokenHash = hashToken(tokenToRevoke);
     if (tokenToRevoke) {
       await db
-        .update(users)
-        .set({ refreshToken: null })
-        .where(eq(users.refreshToken, tokenToRevoke));
+        .delete(refreshTokens)
+        .where(eq(refreshTokens.tokenHash, tokenHash));
     }
     res.clearCookie("refreshToken", cookieOption);
 

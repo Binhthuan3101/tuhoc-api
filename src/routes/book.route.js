@@ -8,16 +8,16 @@ import {
   updateBook,
 } from "../controllers/book.controller.js";
 
-const route = Router();
+const bookRoute = Router();
 
-route.post("/", verifyToken, addBook);
+bookRoute.post("/books/", verifyToken, addBook);
 
-route.get("/", verifyToken, getBook);
+bookRoute.get("/books/", verifyToken, getBook);
 
-route.get("/:id", getBookById);
+bookRoute.get("/books/:id", getBookById);
 
-route.patch("/:id", verifyToken, updateBook);
-route.put("/:id", verifyToken, updateBook);
+bookRoute.patch("/books/:id", verifyToken, updateBook);
+bookRoute.put("/books/:id", verifyToken, updateBook);
 
-route.delete("/:id", verifyToken, deletedBook);
-export default route;
+bookRoute.delete("/books/:id", verifyToken, deletedBook);
+export default bookRoute;

@@ -1,4 +1,5 @@
 import Joi from "joi";
+import z from "zod";
 export const registerSchema = Joi.object({
   email: Joi.string().trim().email().required().messages({
     "string.email": "Email không đúng định dạng.",
@@ -6,7 +7,7 @@ export const registerSchema = Joi.object({
     "string.empty": "Vui lòng nhập email.",
   }),
   username: Joi.string().trim().min(3).max(50).required().messages({
-    "String.min": "Username phải từ 3 ký tự trở lên",
+    "string.min": "Username phải từ 3 ký tự trở lên",
     "any.required": "Vui lòng nhập username",
     "string.empty": "Vui lòng nhập username",
   }),
@@ -33,7 +34,7 @@ export const loginSchema = Joi.object({
     "string.empty": "Vui lòng nhập password",
   }),
   expiresInMins: Joi.number().integer().min(1).max(1440).optional(),
-});
+}).options({ stripUnknown: true });
 
 export const refreshSchema = Joi.object({
   refreshToken: Joi.string().trim().required().messages({
@@ -46,7 +47,6 @@ export const refreshSchema = Joi.object({
 export const logoutSchema = Joi.object({
   refreshToken: Joi.string().trim().allow("", null).optional(),
 }).options({ stripUnknown: true });
-
 
 export const updateProfileSchema = Joi.object({
   firstName: Joi.string().trim().min(1).max(50).optional().messages({
@@ -67,3 +67,15 @@ export const updateProfileSchema = Joi.object({
     "string.uri": "Đường dẫn ảnh đại diện không đúng định dạng URL.",
   }),
 }).options({ stripUnknown: true });
+
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .min(1, "Email không được bỏ trống")
+    .email("Email không đúng định dạng"),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().min(1, "Token không được để trống"),
+  password: z.string().min(8, "Password phải có tối thiểu 8 ký tự"),
+});

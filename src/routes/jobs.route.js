@@ -15,17 +15,17 @@ import {
   getJobs,
   handleUpdate,
 } from "../controllers/jobs.controller.js";
-const route = Router();
+const jobRoute = Router();
 
-route.get("/", getJobs);
+jobRoute.get("/jobs/", getJobs);
 
-route.get("/:id", getDetailJob);
+jobRoute.get("/jobs/:id", getDetailJob);
 
-route.post("/", verifyToken, createJob);
+jobRoute.post("/jobs/", verifyToken, createJob);
 
-route.patch("/:id", verifyToken, handleUpdate);
-route.put("/:id", verifyToken, handleUpdate);
+jobRoute.patch("/jobs/:id", verifyToken, handleUpdate);
+jobRoute.put("/jobs/:id", verifyToken, handleUpdate);
 
-route.delete("/:id", verifyToken, deleteJob);
+jobRoute.delete("/jobs/:id", verifyToken, deleteJob);
 
-export default route;
+export default jobRoute;

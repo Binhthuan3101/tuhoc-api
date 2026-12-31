@@ -1,9 +1,10 @@
 import "dotenv/config";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { env } from "../config/env.js";
 
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: env.DATABASE_URL,
 });
 
-export const db = drizzle(process.env.DATABASE_URL);
+export const db = drizzle(env.DATABASE_URL);

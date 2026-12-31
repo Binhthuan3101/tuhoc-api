@@ -25,7 +25,6 @@ export const users = pgTable("users", {
   lastName: text("last_name").notNull().default(""),
   gender: text("gender").notNull().default("Other"), // 'Male' | 'Female' | 'Other'
   image: text("image").notNull().default("https://dummyjson.com"),
-  refreshToken: text("refresh_token"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -34,4 +33,29 @@ export const jobs = pgTable("jobs", {
   jobName: text("job_name").notNull(),
   description: text("description").notNull(),
   status: boolean("status").default(false).notNull(),
+});
+
+export const refreshTokens = pgTable("refresh_tokens", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const passwordResets = pgTable("password_resets", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
 });
